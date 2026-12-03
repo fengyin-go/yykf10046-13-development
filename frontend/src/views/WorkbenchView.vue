@@ -51,6 +51,15 @@
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
+              v-if="meta.key === 'prediction'"
+              class="link"
+              type="button"
+              :data-testid="`detail-${row.id}`"
+              @click="openPredictionTrace(row)"
+            >
+              预测详情
+            </button>
+            <button
               v-for="action in meta.actions"
               :key="action"
               class="link"
@@ -86,6 +95,47 @@
       </form>
     </div>
 
+    <div v-if="traceModal.case" class="modal-backdrop" data-testid="prediction-trace-modal" @click.self="traceModal = { case: null }">
+      <div class="modal wide-modal">
+        <h3>预测详情｜{{ traceModal.case['案例编号'] }}</h3>
+        <p v-if="traceModal.error" class="error-text">{{ traceModal.error }}</p>
+        <template v-else-if="traceModal.data">
+          <dl class="dag-detail">
+            <dt>案例编号</dt><dd>{{ traceModal.case['案例编号'] }}</dd>
+            <dt>预测类别</dt><dd>{{ traceModal.data.prediction?.['预测类别'] ?? '—' }}</dd>
+            <dt>置信度</dt><dd>{{ traceModal.data.prediction?.['置信度'] ?? '—' }}</dd>
+            <dt>模型版本</dt><dd>{{ traceModal.data.prediction?.['模型版本'] ?? '—' }}</dd>
+            <dt>来源批次</dt><dd>{{ traceModal.data.prediction?.['批次编号'] ?? '—' }}</dd>
+            <dt>人工复核</dt>
+            <dd>{{ traceModal.data.review ? `${traceModal.data.review['复核意见']}` : '无需复核 / 尚未登记' }}</dd>
+          </dl>
+          <h4>补跑结果联登记与恢复轨迹</h4>
+          <table class="data-table">
+            <thead>
+              <tr><th>轮次</th><th>请求编号</th><th>模型版本</th><th>受理</th><th>送达</th><th>类别/置信度</th><th>处理原因</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="attempt in traceModal.data.attempts" :key="String(attempt['请求编号'])">
+                <td>{{ attempt['轮次'] }}</td>
+                <td class="mono-text">{{ attempt['请求编号'] }}</td>
+                <td>{{ attempt['模型版本'] }}</td>
+                <td>{{ attempt['受理状态'] }}</td>
+                <td>{{ attempt['送达状态'] }}</td>
+                <td>{{ attempt['预测类别'] || '—' }}<template v-if="attempt['置信度'] !== '' && attempt['置信度'] != null"> / {{ attempt['置信度'] }}</template></td>
+                <td>{{ attempt['处理原因'] }}</td>
+              </tr>
+              <tr v-if="!traceModal.data.attempts?.length">
+                <td colspan="7" class="empty-state">该预测没有补跑登记，为首跑直接交付</td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
+        <div class="page-actions modal-foot">
+          <button class="btn" type="button" data-testid="close-trace" @click="traceModal = { case: null }">关闭</button>
+        </div>
+      </div>
+    </div>
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
@@ -100,10 +150,11 @@ import {
   createEntry,
   downloadEntries,
   listEntries,
+  loadPredictionTrace,
   moduleMeta,
   runAction as applyAction,
 } from '@/api/backend-service'
-import type { EntryRow } from '@/data/types'
+import type { EntryRow, RerunAttempt, RerunCase } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -115,6 +166,16 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const traceModal = ref<{
+  case: EntryRow | null
+  data?: {
+    case: RerunCase
+    attempts: RerunAttempt[]
+    prediction: EntryRow | null
+    review: EntryRow | null
+  } | null
+  error?: string
+}>({ case: null })
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -173,6 +234,25 @@ async function runAction(action: string, row: EntryRow) {
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  }
+}
+
+async function openPredictionTrace(row: EntryRow) {
+  traceModal.value = { case: row, data: null }
+  try {
+    const data = (await loadPredictionTrace(String(row['案例编号']))) as {
+      case: RerunCase
+      attempts: RerunAttempt[]
+      prediction: EntryRow | null
+      review: EntryRow | null
+    }
+    traceModal.value = { case: row, data }
+  } catch (error) {
+    traceModal.value = {
+      case: row,
+      data: null,
+      error: error instanceof Error ? error.message : '补跑登记读取失败',
+    }
   }
 }
 

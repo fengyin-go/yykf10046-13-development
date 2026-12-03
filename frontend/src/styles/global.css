@@ -251,3 +251,23 @@ h2 {
     max-height: 90dvh;
   }
 }
+
+/* 补跑结果联 */
+.col-check { width: 42px; text-align: center; }
+.muted-text { color: var(--muted); font-size: 12px; }
+.mono-text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.status-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; background: #e2e8f0; color: #334155; }
+.status-pill.tone-ok { background: #dcfce7; color: #166534; }
+.status-pill.tone-warn { background: #fef3c7; color: #92400e; }
+.status-pill.tone-bad { background: #fee2e2; color: #991b1b; }
+.tone-ok { color: #166534; }
+.tone-warn { color: #92400e; }
+.tone-bad { color: #991b1b; }
+.bulk-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
+.bulk-info { font-size: 13px; }
+.result-panel { margin-top: 12px; }
+.result-panel h3 { margin: 8px 12px; font-size: 14px; }
+.wide-modal { width: min(860px, 100%); }
+.modal-foot { margin-top: 14px; justify-content: flex-end; }
+.modal h4 { font-size: 13px; margin: 14px 0 8px; }
+select { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; background: #fff; }

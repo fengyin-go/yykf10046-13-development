@@ -11,14 +11,18 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/views/RerunView.vue          补跑结果联专用页面
+│   ├── src/data/modules.ts              18个通用业务模块配置
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/rerun.py     补跑结果联专用接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/rerun.py    补跑提交、回包补领、批次结案
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/store.py          内存数据仓库与示例数据
+│   └── tests/test_rerun.py   补跑结果联验收测试
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -62,6 +66,7 @@ npm run dev
 | 实体提取 | `entity` | 实体提取 | 案例编号、实体名称、实体类型 |
 | 关键词映射 | `keyword` | 关键词映射 | 关键词、映射类别、权重系数 |
 | 批量处理 | `batch` | 批量处理 | 任务名称、案例数量、开始时间 |
+| 补跑结果联 | `rerun` | 补跑案例 | 批次编号、案例编号、处理原因、补跑轮次、模型版本 |
 | 数据来源 | `source` | 数据来源 | 来源名称、来源类型、接入方式 |
 | 导出报告 | `export` | 导出报告 | 报告名称、时间范围、包含类别 |
 | 审计追踪 | `audit` | 审计追踪 | 操作时间、操作类型、操作人员 |
@@ -77,3 +82,35 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 补跑结果联（失败分类请求补跑）
+
+批量任务出现部分失败时，运营员在「补跑结果联」（`/rerun`）打开已开始的批次，
+逐案核对处理原因，并多选失败项一次提交补跑。示例批次 `BATC-0004` 预置了三种结果：
+首跑已交付、模型完成但回包断线、模型运行失败。
+
+领域约束（见 `app/services/rerun.py`）：
+
+- 有效预测按（批次编号, 案例编号）幂等，每批次每案例只计算一次实际提交的结果；
+- 已交付预测保留原类别、模型版本与案例归属，重复补跑直接拒绝、不覆盖；
+- 模型已受理但回包丢失的结果保留在补跑记录里，异常退出后可补领旧结果；
+- 批次结案在服务端汇总整组完结状态，低分预测只写一次人工复核待办；
+- 结案后案例锁定，不能再补跑；补跑状态只能经专用接口流转，通用动作接口已拦截。
+
+专用接口（路由 `app/routers/rerun.py`）：
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `GET /api/rerun/batches/{id}` | 批次逐案状态、补跑轨迹与整组汇总 |
+| `GET /api/rerun/batches/{id}/cases/{case}` | 单案例补跑详情与关联预测、复核待办 |
+| `GET /api/rerun/predictions/{case}/trace` | 预测详情页按补跑结果联登记恢复结果 |
+| `POST /api/rerun/batches/{id}/submit` | 多选失败项一次提交（`simulate`: success/drop/fail） |
+| `POST /api/rerun/batches/{id}/cases/{case}/claim` | 补领已受理未送达的类别结果 |
+| `POST /api/rerun/batches/{id}/close` | 汇总结案并登记低分复核待办 |
+
+后端验收测试（仅用标准库，无额外依赖）：
+
+```bash
+cd backend
+python3 -m unittest tests.test_rerun -v
+```

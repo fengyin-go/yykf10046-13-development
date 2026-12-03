@@ -68,3 +68,68 @@ export async function loadOverview(): Promise<OverviewResult> {
   if (!response.ok) throw new Error('运营概览读取失败')
   return await response.json()
 }
+
+// ---------------------------------------------------------------- 补跑结果联
+
+export type RerunSubmitOptions = {
+  simulate?: 'success' | 'drop' | 'fail'
+  modelVersion?: string
+  requestId?: string
+}
+
+export async function loadBatchRerun(batchId: number): Promise<Record<string, unknown>> {
+  const response = await request(`/api/rerun/batches/${batchId}`)
+  if (!response.ok) throw new Error('补跑结果联读取失败')
+  return await response.json()
+}
+
+export async function loadCaseRerun(
+  batchId: number,
+  caseCode: string,
+): Promise<Record<string, unknown>> {
+  const response = await request(`/api/rerun/batches/${batchId}/cases/${caseCode}`)
+  if (!response.ok) throw new Error('案例补跑详情读取失败')
+  return await response.json()
+}
+
+export async function loadPredictionTrace(caseCode: string): Promise<Record<string, unknown>> {
+  const response = await request(`/api/rerun/predictions/${caseCode}/trace`)
+  if (!response.ok) throw new Error('预测补跑轨迹读取失败')
+  return await response.json()
+}
+
+export async function submitRerun(
+  batchId: number,
+  caseCodes: string[],
+  options: RerunSubmitOptions = {},
+): Promise<ActionResult> {
+  const response = await request(`/api/rerun/batches/${batchId}/submit`, {
+    method: 'POST',
+    body: JSON.stringify({
+      case_codes: caseCodes,
+      simulate: options.simulate ?? 'success',
+      model_version: options.modelVersion ?? null,
+      request_id: options.requestId ?? null,
+    }),
+  })
+  return await response.json()
+}
+
+export async function claimRerunResult(
+  batchId: number,
+  caseCode: string,
+): Promise<ActionResult> {
+  const response = await request(
+    `/api/rerun/batches/${batchId}/cases/${caseCode}/claim`,
+    { method: 'POST', body: JSON.stringify({}) },
+  )
+  return await response.json()
+}
+
+export async function closeRerunBatch(batchId: number): Promise<ActionResult> {
+  const response = await request(`/api/rerun/batches/${batchId}/close`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+  return await response.json()
+}

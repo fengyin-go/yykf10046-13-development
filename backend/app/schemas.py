@@ -29,3 +29,14 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class RerunSubmitPayload(BaseModel):
+    case_codes: list[str] = Field(default_factory=list)
+    simulate: str = "success"
+    model_version: str | None = None
+    request_id: str | None = None
+
+
+class RerunClaimPayload(BaseModel):
+    request_id: str | None = None
